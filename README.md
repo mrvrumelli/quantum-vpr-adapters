@@ -195,6 +195,10 @@ The [Stage 3.1 report](experiments/quantum-stage-3-1/README.md) documents the di
 
 The [Stage 3.2 report](experiments/quantum-stage-3-2/README.md) compares trainable, frozen, and separable circuits with classical residual controls across the same four nonzero scales and five seeds. It includes paired route-block confidence intervals, query-level ranks, readout covariance, and reproduction commands.
 
+### Stage 3.3 cross-route transfer
+
+The [Stage 3.3 report](experiments/quantum-stage-3-3/README.md) evaluates fixed Gardens Point adapters on VPR-Bench Corridor. It includes paired transfer results, four-dimensional readout and Jacobian diagnostics, residual geometry, CPU profiles, and reproduction commands.
+
 ## Tests
 
 Run the unit suite and offline CLI smoke tests on generated images, synthetic descriptors, and synthetic labels. The optional Phase 1 real-weight test runs when `COSPLACE_CHECKPOINT` is set.

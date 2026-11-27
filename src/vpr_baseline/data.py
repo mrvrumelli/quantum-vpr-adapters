@@ -30,13 +30,15 @@ def _read_rows(path: Path, columns: tuple[str, ...]) -> list[list[str]]:
     return rows
 
 
-def load_manifests(root: Path) -> dict[str, dict[str, tuple[ImageRecord, ...]]]:
-    """Read image metadata only and reject paths or IDs shared across roles or splits."""
+def load_manifests(root: Path, *, splits: tuple[str, ...] = SPLITS) -> dict[str, dict[str, tuple[ImageRecord, ...]]]:
+    """Read selected image manifests and reject paths or IDs shared across them."""
+    if not splits or len(splits) != len(set(splits)) or any(split not in SPLITS for split in splits):
+        raise ValueError("select unique, known dataset splits")
     root = root.resolve()
     manifests = {}
     seen_ids = set()
     seen_paths = set()
-    for split in SPLITS:
+    for split in splits:
         manifests[split] = {}
         for role in ROLES:
             manifest = root / split / f"{role}.csv"

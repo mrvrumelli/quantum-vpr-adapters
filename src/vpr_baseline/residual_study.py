@@ -91,24 +91,34 @@ def measure_snapshot(cache: SplitCache, positives: list[set[int]], model: MLPAda
 
 def paired_block_bootstrap(
     differences: np.ndarray, frames: tuple[int, ...], *, block_length: int = 5, repeats: int = 20000,
-    seed: int = 3202,
+    seed: int = 3202, partial_block: bool = False,
 ) -> tuple[float, float]:
     """Resample matched seed rows and contiguous frame blocks jointly across seeds."""
     if differences.ndim != 2 or differences.shape[1] != len(frames) or not differences.shape[0]:
         raise ValueError("expected one column per query and one row per matched seed")
-    if block_length < 1 or repeats < 1 or len(frames) % block_length or len(frames) // block_length < 2:
-        raise ValueError("use at least two equal-length route blocks")
+    if block_length < 1 or repeats < 1 or len(frames) <= block_length:
+        raise ValueError("use at least two route blocks")
+    if len(frames) % block_length and not partial_block:
+        raise ValueError("the route must have equal-length blocks unless partial_block is enabled")
     order = np.argsort(frames)
     if not np.all(np.diff(np.asarray(frames)[order]) == 1):
         raise ValueError("the route blocks require unique consecutive query frames")
     if not np.isfinite(differences).all():
         raise ValueError("paired effects must be finite")
     seeds = len(differences)
-    blocks = len(frames) // block_length
-    block_means = differences[:, order].reshape(seeds, blocks, block_length).mean(axis=2)
+    starts = np.arange(0, len(frames), block_length)
+    blocks = len(starts)
     rng = np.random.default_rng(seed)
     sampled_seeds = rng.integers(0, seeds, size=(repeats, seeds, 1))
     sampled_blocks = rng.integers(0, blocks, size=(repeats, 1, blocks))
-    bootstrap_means = block_means[sampled_seeds, sampled_blocks].mean(axis=(1, 2))
+    if len(frames) % block_length:
+        block_sums = np.add.reduceat(differences[:, order], starts, axis=1)
+        lengths = np.diff(np.append(starts, len(frames)))
+        bootstrap_means = block_sums[sampled_seeds, sampled_blocks].sum(axis=(1, 2)) / (
+            seeds * lengths[sampled_blocks[:, 0]].sum(axis=1)
+        )
+    else:
+        block_means = differences[:, order].reshape(seeds, blocks, block_length).mean(axis=2)
+        bootstrap_means = block_means[sampled_seeds, sampled_blocks].mean(axis=(1, 2))
     lower, upper = np.quantile(bootstrap_means, [0.025, 0.975])
     return float(lower), float(upper)
