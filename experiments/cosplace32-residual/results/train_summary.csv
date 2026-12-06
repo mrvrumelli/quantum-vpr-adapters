@@ -1,0 +1,4 @@
+split,model,runs,queries_per_run,MRR_mean,MRR_sample_sd,recall_at_1_percent_mean,recall_at_1_percent_sample_sd,recall_at_5_percent_mean,recall_at_5_percent_sample_sd,recall_at_10_percent_mean,recall_at_10_percent_sample_sd,hits_at_1_mean,hits_at_1_sample_sd,hits_at_5_mean,hits_at_5_sample_sd,hits_at_10_mean,hits_at_10_sample_sd
+train,cosplace,1,80,0.5283142776341305,,31.25,,80.0,,96.25,,25,,64,,77,
+train,classical,3,80,0.5283142776341305,0.0,31.25,0.0,80.0,0.0,96.25,0.0,25,0.0,64,0.0,77,0.0
+train,quantum,3,80,0.5332401833596686,0.008895202916105937,31.666666666666668,0.7216878364870322,80.41666666666667,1.9094065395649333,96.25,0.0,25.333333333333332,0.5773502691896257,64.33333333333333,1.5275252316519468,77,0.0

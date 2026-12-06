@@ -11,32 +11,37 @@ import torchvision
 from PIL import __version__ as pillow_version
 
 from .adapters import ADAPTER_KINDS, ADAPTER_TRANSFORMS, BOTTLENECK_ACTIVATIONS, AdapterConfig, evaluate_adapter, load_adapter
-from .cache import DescriptorSet, SplitCache, load_split_cache, save_cache
+from .cache import DescriptorSet, SplitCache, load_cache, load_split_cache, save_cache
 from .data import EVAL_SPLITS, SPLITS, load_manifests, load_positives, load_training_positives
 from .extract import DEFAULT_IMAGE_SIZE, IMAGE_MEAN, IMAGE_STD, extract_descriptors
 from .gardens import prepare_gardens_point
-from .model import CHECKPOINT_SHA256, CHECKPOINT_URL, DESCRIPTOR_DIM, load_cosplace
+from .model import CHECKPOINTS, DESCRIPTOR_DIM, load_cosplace
 from .retrieval import evaluate_recall, evaluate_retrieval
 from .training import TrainConfig, train_adapter
 
 
 def _extract(args: argparse.Namespace) -> dict:
     manifests = load_manifests(args.dataset_root)[args.split]
-    model = load_cosplace(args.checkpoint)
+    descriptor_dim = args.descriptor_dim
+    path = args.cache_dir / f"{args.split}.npz"
+    if path.exists() and load_cache(path).provenance["descriptor_dim"] != descriptor_dim:
+        raise ValueError(f"{path} already holds another descriptor dimension. Use a separate --cache-dir.")
+    model = load_cosplace(args.checkpoint, descriptor_dim)
+    url, digest = CHECKPOINTS[descriptor_dim]
     image_size = (args.height, args.width)
     groups = {}
     for role, images in manifests.items():
         descriptors = extract_descriptors(
-            model, args.dataset_root, images, DESCRIPTOR_DIM,
+            model, args.dataset_root, images, descriptor_dim,
             image_size=image_size, batch_size=args.batch_size, workers=args.workers, device=args.device,
         )
         groups[role] = DescriptorSet(images, descriptors)
 
     provenance = {
         "model": "CosPlace ResNet18",
-        "checkpoint_url": CHECKPOINT_URL,
-        "checkpoint_sha256": CHECKPOINT_SHA256,
-        "descriptor_dim": DESCRIPTOR_DIM,
+        "checkpoint_url": url,
+        "checkpoint_sha256": digest,
+        "descriptor_dim": descriptor_dim,
         "image_size_hw": image_size,
         "resize": "bilinear_antialias",
         "rgb_mean": IMAGE_MEAN,
@@ -48,12 +53,11 @@ def _extract(args: argparse.Namespace) -> dict:
         "torchvision": torchvision.__version__,
         "pillow": pillow_version,
     }
-    path = args.cache_dir / f"{args.split}.npz"
     save_cache(path, SplitCache(args.split, provenance, **groups))
     return {
         "split": args.split,
         "cache": str(path),
-        "descriptor_dim": DESCRIPTOR_DIM,
+        "descriptor_dim": descriptor_dim,
         "gallery_count": len(groups["gallery"].images),
         "query_count": len(groups["query"].images),
     }
@@ -110,9 +114,13 @@ def _train_adapter(args: argparse.Namespace) -> dict:
     val = load_split_cache(args.cache_dir, "val", manifests["val"])
     train_positives = load_training_positives(args.dataset_root, train.gallery.images, train.query.images)
     val_positives = load_positives(args.dataset_root, "val", val.gallery.images, val.query.images)
+    dim = train.provenance["descriptor_dim"]
+    down_dim = args.down_dim if args.down_dim is not None else (32 if dim == 32 else AdapterConfig.down_dim)
+    hidden_dim = args.hidden_dim if args.hidden_dim is not None else (32 if dim == 32 else AdapterConfig.hidden_dim)
     adapter = AdapterConfig(
-        args.adapter, args.down_dim, args.hidden_dim, args.alpha, up_bias=args.up_bias, activation=args.activation,
+        args.adapter, down_dim, hidden_dim, args.alpha, up_bias=args.up_bias, activation=args.activation,
         transform=args.transform, circuit_depth=args.circuit_depth, entangle=args.entangle, train_quantum=args.train_quantum,
+        descriptor_dim=dim,
     )
     config = TrainConfig(
         epochs=args.epochs, learning_rate=args.learning_rate, margin=args.margin, batch_size=args.batch_size,
@@ -146,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--output", type=Path, help="also save the results to this JSON file")
 
     extract.add_argument("--checkpoint", type=Path, required=True)
+    extract.add_argument("--descriptor-dim", type=int, choices=CHECKPOINTS, default=DESCRIPTOR_DIM)
     extract.add_argument("--height", type=int, default=DEFAULT_IMAGE_SIZE[0])
     extract.add_argument("--width", type=int, default=DEFAULT_IMAGE_SIZE[1])
     extract.add_argument("--batch-size", type=int, default=8)
@@ -157,8 +166,8 @@ def main(argv: list[str] | None = None) -> int:
 
     train.add_argument("--adapter", choices=ADAPTER_KINDS, required=True)
     train.add_argument("--output-dir", type=Path, required=True, help="new directory for checkpoint and history")
-    train.add_argument("--down-dim", type=int, default=AdapterConfig.down_dim)
-    train.add_argument("--hidden-dim", type=int, default=AdapterConfig.hidden_dim)
+    train.add_argument("--down-dim", type=int, help="first projection width for CosPlace-512 (default 8)")
+    train.add_argument("--hidden-dim", type=int, help="hidden width (default 4 for CosPlace-512 or 32 for CosPlace-32)")
     train.add_argument("--alpha", type=float, default=AdapterConfig.alpha, help="fixed residual scale")
     train.add_argument("--no-up-bias", dest="up_bias", action="store_false",
                        help="disable the final projection bias for Direct adapters and the new bottleneck transforms")

@@ -9,13 +9,13 @@ import torch
 from torch import Tensor, nn
 
 from .cache import SplitCache
-from .model import DESCRIPTOR_DIM
-from .quantum import QUBITS, ClassicalMixer, QuantumMixer
+from .model import CHECKPOINTS, DESCRIPTOR_DIM
+from .quantum import QUBITS, ClassicalMixer, QuantumMixer, ReuploadingQuantumMixer
 from .retrieval import evaluate_recall, evaluate_retrieval, l2_normalize
 
 ADAPTER_KINDS = ("direct", "residual")
 BOTTLENECK_ACTIVATIONS = ("relu", "leaky_relu")
-ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity")
+ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity", "quantum32")
 LEAKY_RELU_SLOPE = 0.01
 RESIDUAL_UP_INIT_SCALE = 0.05
 CHECKPOINT_VERSION = 1
@@ -36,6 +36,7 @@ class AdapterConfig:
     circuit_depth: int = 2
     entangle: bool = True
     train_quantum: bool = True
+    descriptor_dim: int = DESCRIPTOR_DIM
 
     def __post_init__(self) -> None:
         if self.kind not in ADAPTER_KINDS:
@@ -48,14 +49,23 @@ class AdapterConfig:
             raise ValueError("up_bias must be boolean")
         if self.transform not in ADAPTER_TRANSFORMS:
             raise ValueError(f"unknown bottleneck transform: {self.transform}")
-        if self.transform != "mlp" and self.hidden_dim != QUBITS:
+        if self.descriptor_dim not in CHECKPOINTS:
+            raise ValueError(f"unsupported CosPlace descriptor dimension: {self.descriptor_dim}")
+        if self.descriptor_dim == 32 and (
+            self.kind != "residual" or self.transform not in ("mlp", "quantum32")
+            or (self.down_dim, self.hidden_dim) != (32, 32)
+        ):
+            raise ValueError("CosPlace-32 requires a residual adapter with 32-wide layers")
+        if self.transform == "quantum32" and self.descriptor_dim != 32:
+            raise ValueError("the 8-qubit circuit requires native CosPlace-32 descriptors")
+        if self.transform in ("quantum", "surrogate", "identity") and self.hidden_dim != QUBITS:
             raise ValueError("mixer controls require a four-dimensional bottleneck")
         if type(self.circuit_depth) is not int or self.circuit_depth < 1:
             raise ValueError("circuit depth must be a positive integer")
         if type(self.entangle) is not bool or type(self.train_quantum) is not bool:
             raise ValueError("entangle and train_quantum must be boolean")
         if self.transform != "quantum" and (self.circuit_depth != 2 or not self.entangle or not self.train_quantum):
-            raise ValueError("circuit options require the quantum transform")
+            raise ValueError("circuit options are configurable only for the four-qubit quantum transform")
         classical_residual = self.kind == "residual" and self.transform == "mlp"
         if classical_residual and not self.up_bias:
             raise ValueError("up_bias must be boolean and may only be disabled for the Direct adapter")
@@ -69,26 +79,34 @@ class MLPAdapter(nn.Module):
     def __init__(self, config: AdapterConfig) -> None:
         super().__init__()
         self.config = config
-        self.down = nn.Linear(DESCRIPTOR_DIM, config.down_dim)
         activation = nn.LeakyReLU(LEAKY_RELU_SLOPE) if config.activation == "leaky_relu" else nn.ReLU()
-        self.mlp = nn.Sequential(nn.Linear(config.down_dim, config.hidden_dim), activation)
-        self.up = nn.Linear(config.hidden_dim, DESCRIPTOR_DIM, bias=config.up_bias)
+        if config.descriptor_dim == 32:
+            self.up = nn.Linear(32, 32, bias=config.up_bias)
+            self.down = nn.Identity()
+            self.mlp = nn.Sequential(nn.Linear(32, 32), activation) if config.transform == "mlp" else nn.Identity()
+        else:
+            self.down = nn.Linear(config.descriptor_dim, config.down_dim)
+            self.mlp = nn.Sequential(nn.Linear(config.down_dim, config.hidden_dim), activation)
+            self.up = nn.Linear(config.hidden_dim, config.descriptor_dim, bias=config.up_bias)
         self.mixer: nn.Module | None = None
         if config.transform == "quantum":
             self.mixer = QuantumMixer(config.circuit_depth, entangle=config.entangle, trainable=config.train_quantum)
+        elif config.transform == "quantum32":
+            self.mixer = ReuploadingQuantumMixer()
         elif config.transform == "surrogate":
             self.mixer = ClassicalMixer()
         elif config.transform == "identity":
             self.mixer = nn.Identity()
-        if self.mixer is not None and config.kind == "residual":
+        if (self.mixer is not None or config.descriptor_dim == 32) and config.kind == "residual":
             with torch.no_grad():
                 self.up.weight.mul_(RESIDUAL_UP_INIT_SCALE)
                 if self.up.bias is not None:
                     self.up.bias.mul_(RESIDUAL_UP_INIT_SCALE)
 
     def components(self, descriptors: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        if descriptors.ndim != 2 or descriptors.shape[1] != DESCRIPTOR_DIM:
-            raise ValueError(f"expected a (batch, {DESCRIPTOR_DIM}) descriptor matrix")
+        dim = self.config.descriptor_dim
+        if descriptors.ndim != 2 or descriptors.shape[1] != dim:
+            raise ValueError(f"expected a (batch, {dim}) descriptor matrix")
         bottleneck = self.mlp(self.down(descriptors))
         features = self.mixer(bottleneck) if self.mixer is not None else bottleneck
         delta = self.up(features)
@@ -100,8 +118,8 @@ class MLPAdapter(nn.Module):
 
 
 def feature_spec(cache: SplitCache) -> dict:
-    if cache.provenance["descriptor_dim"] != DESCRIPTOR_DIM:
-        raise ValueError(f"adapters require {DESCRIPTOR_DIM}-dimensional CosPlace descriptors")
+    if cache.provenance["descriptor_dim"] not in CHECKPOINTS:
+        raise ValueError("adapters require 32- or 512-dimensional CosPlace descriptors")
     return {field: cache.provenance[field] for field in FEATURE_FIELDS if field in cache.provenance}
 
 
@@ -114,6 +132,8 @@ def load_adapter(path: Path, cache: SplitCache) -> tuple[MLPAdapter, int]:
             raise ValueError(f"{path}: adapter checkpoint and descriptor cache use different features")
         with torch.random.fork_rng(devices=[]):
             model = MLPAdapter(AdapterConfig(**checkpoint["adapter"]))
+        if model.config.descriptor_dim != cache.provenance["descriptor_dim"]:
+            raise ValueError(f"{path}: adapter descriptor dimension differs from the cache")
         model.load_state_dict(checkpoint["state_dict"], strict=True)
         epoch = checkpoint["epoch"]
         if type(epoch) is not int or epoch < 1:

@@ -107,6 +107,29 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(failure.exception.code, 2)
         self.assertIn("cached split or image rows differ", errors.getvalue())
 
+    def test_extract_keeps_existing_cache_with_different_width(self):
+        options = ("--checkpoint", "unused", "--height", "64", "--width", "80")
+        with patch("vpr_baseline.cli.load_cosplace", return_value=ToyModel()) as loader:
+            self.run_cli("extract", "val", *options)
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()) as errors:
+                self.run_cli("extract", "val", *options, "--descriptor-dim", "32")
+            self.assertIn("separate --cache-dir", errors.getvalue())
+            self.assertEqual(loader.call_count, 1)
+        self.assertEqual(load_cache(self.cache / "val.npz").gallery.descriptors.shape, (2, 512))
+
+    @unittest.skipUnless(os.environ.get("COSPLACE32_CHECKPOINT"), "set COSPLACE32_CHECKPOINT for real-weight smoke")
+    def test_official_cosplace32_checkpoint_cli_smoke(self):
+        checkpoint = os.environ["COSPLACE32_CHECKPOINT"]
+        report = self.run_cli("extract", "val", "--checkpoint", checkpoint, "--descriptor-dim", "32",
+                              "--height", "64", "--width", "80")
+        self.assertEqual(report["descriptor_dim"], 32)
+        cache = load_cache(self.cache / "val.npz")
+        for group, count in ((cache.gallery, 2), (cache.query, 1)):
+            self.assertEqual(group.descriptors.shape, (count, 32))
+            torch.testing.assert_close(group.descriptors.norm(dim=1), torch.ones(count))
+        with self.assertRaisesRegex(ValueError, "Unexpected SHA-256"):
+            load_cosplace(Path(checkpoint))
+
     @unittest.skipUnless(os.environ.get("COSPLACE_CHECKPOINT"), "set COSPLACE_CHECKPOINT for real-weight smoke")
     def test_official_checkpoint_cli_smoke(self):
         report = self.run_cli(

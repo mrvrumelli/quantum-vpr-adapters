@@ -50,10 +50,11 @@ class MixerMonitor:
         up = _gradients(self.model.up)
         if any(not torch.isfinite(grad).all() for grad in (mixer, down, bottleneck, up) if grad is not None):
             raise ValueError("nonfinite adapter gradient")
+        input_parameters = [grad for grad in (down, bottleneck) if grad is not None]
         sample = {
             "mixer_gradient_norm": mixer.norm().item() if mixer is not None else None,
             "mixer_gradient_variance": mixer.var(correction=0).item() if mixer is not None else None,
-            "input_projection_gradient_norm": torch.cat((down, bottleneck)).norm().item(),
+            "input_projection_gradient_norm": torch.cat(input_parameters).norm().item() if input_parameters else None,
         }
         if self.detailed:
             if not self.input_gradient_energies:

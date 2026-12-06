@@ -1,6 +1,7 @@
-"""Batched, differentiable four-qubit statevector and a classical control."""
+"""Batched differentiable statevector circuits and a classical control."""
 
 import math
+from itertools import combinations
 
 import torch
 from torch import Tensor, nn
@@ -16,27 +17,24 @@ def encode_angles(features: Tensor) -> Tensor:
     return math.pi * features.tanh()
 
 
-class QuantumMixer(nn.Module):
-    """RY encoding, layers of RZ then RY, optional linear CNOT chain, Z readout."""
-
-    def __init__(self, depth: int = 2, *, entangle: bool = True, trainable: bool = True) -> None:
+class _StatevectorCircuit(nn.Module):
+    def __init__(self, qubits: int) -> None:
         super().__init__()
-        if type(depth) is not int or depth < 1:
-            raise ValueError("circuit depth must be a positive integer")
-        self.entangle = entangle
-        self.angles = nn.Parameter(torch.empty(depth, QUBITS, 2), requires_grad=trainable)
-        with torch.no_grad():
-            self.angles.uniform_(-0.1, 0.1)
-            self.angles[..., 1].add_(math.pi / 4)
-
+        self.qubits = qubits
+        self.state_size = 2**qubits
         # Basis index b uses wire i at bit i. CNOT is its own inverse.
-        basis = torch.arange(STATE_SIZE)
-        wires = torch.arange(QUBITS)
+        basis = torch.arange(self.state_size)
+        wires = torch.arange(qubits)
         bits = (basis >> wires[:, None]) & 1
         self.register_buffer("partners", basis ^ (1 << wires[:, None]), persistent=False)
         self.register_buffer("z_signs", (1 - 2 * bits).T.to(torch.float32), persistent=False)
         self.register_buffer("cnot_indices", basis ^ (bits[:-1] << (wires[:-1, None] + 1)), persistent=False)
         self.register_buffer("initial", (basis == 0).to(torch.float32), persistent=False)
+
+    def _rotation_parameters(self, depth: int, trainable: bool) -> nn.Parameter:
+        angles = torch.empty(depth, self.qubits, 2).uniform_(-0.1, 0.1)
+        angles[..., 1].add_(math.pi / 4)
+        return nn.Parameter(angles, requires_grad=trainable)
 
     def _ry(self, state: Tensor, wire: int, theta: Tensor) -> Tensor:
         half = theta[..., None] / 2
@@ -45,28 +43,79 @@ class QuantumMixer(nn.Module):
 
     def _rz(self, state: Tensor, wire: int, theta: Tensor) -> Tensor:
         half = theta / 2
-        phase = torch.complex(half.cos().expand(STATE_SIZE), -half.sin() * self.z_signs[:, wire])
+        phase = torch.complex(half.cos().expand(self.state_size), -half.sin() * self.z_signs[:, wire])
         return state * phase
+
+    def _encode(self, state: Tensor, angles: Tensor) -> Tensor:
+        for wire in range(self.qubits):
+            state = self._ry(state, wire, angles[:, wire])
+        return state
+
+    def _rotate(self, state: Tensor, layer: Tensor) -> Tensor:
+        for wire in range(self.qubits):
+            state = self._rz(state, wire, layer[wire, 0])
+            state = self._ry(state, wire, layer[wire, 1])
+        return state
+
+    def _chain(self, state: Tensor) -> Tensor:
+        for indices in self.cnot_indices:
+            state = state.index_select(1, indices)
+        return state
+
+    @staticmethod
+    def _measure(state: Tensor, signs: Tensor) -> Tensor:
+        probabilities = state.real.square() + state.imag.square()
+        return (probabilities @ signs.to(probabilities.dtype)).clamp(-1, 1)
+
+
+class QuantumMixer(_StatevectorCircuit):
+    """RY encoding, layers of RZ then RY, optional linear CNOT chain, Z readout."""
+
+    def __init__(self, depth: int = 2, *, entangle: bool = True, trainable: bool = True) -> None:
+        if type(depth) is not int or depth < 1:
+            raise ValueError("circuit depth must be a positive integer")
+        super().__init__(QUBITS)
+        self.entangle = entangle
+        self.angles = self._rotation_parameters(depth, trainable)
 
     def statevector(self, features: Tensor) -> Tensor:
         angles = encode_angles(features)
         state = self.initial.to(angles.dtype).expand(len(features), -1)
-        for wire in range(QUBITS):
-            state = self._ry(state, wire, angles[:, wire])
+        state = self._encode(state, angles)
         for layer in self.angles:
-            for wire in range(QUBITS):
-                state = self._rz(state, wire, layer[wire, 0])
-                state = self._ry(state, wire, layer[wire, 1])
+            state = self._rotate(state, layer)
             if self.entangle:
-                for indices in self.cnot_indices:
-                    state = state.index_select(1, indices)
+                state = self._chain(state)
         return state
 
     def forward(self, features: Tensor) -> Tensor:
-        state = self.statevector(features)
-        probabilities = state.real.square() + state.imag.square()
-        expectations = probabilities @ self.z_signs.to(probabilities.dtype)
-        return expectations.clamp(-1, 1)
+        return self._measure(self.statevector(features), self.z_signs)
+
+
+class ReuploadingQuantumMixer(_StatevectorCircuit):
+    """Four rounds encode successive groups of eight inputs into eight wires."""
+
+    rounds = 4
+    width = 32
+    pairs = tuple((i, j) for i, j in combinations(range(8), 2) if j - i != 4)
+
+    def __init__(self) -> None:
+        super().__init__(8)
+        self.angles = self._rotation_parameters(self.rounds, trainable=True)
+        zz_signs = torch.stack([self.z_signs[:, i] * self.z_signs[:, j] for i, j in self.pairs], dim=1)
+        self.register_buffer("readout_signs", torch.cat((self.z_signs, zz_signs), dim=1), persistent=False)
+
+    def statevector(self, features: Tensor) -> Tensor:
+        if features.ndim != 2 or features.shape[1] != self.width or features.dtype not in (torch.float32, torch.float64):
+            raise ValueError("expected a (batch, 32) float32 or float64 feature matrix")
+        angles = math.pi * features.reshape(len(features), self.rounds, self.qubits)
+        state = self.initial.to(angles.dtype).expand(len(features), -1)
+        for group, layer in zip(angles.unbind(dim=1), self.angles, strict=True):
+            state = self._chain(self._rotate(self._encode(state, group), layer))
+        return state
+
+    def forward(self, features: Tensor) -> Tensor:
+        return self._measure(self.statevector(features), self.readout_signs)
 
 
 class ClassicalMixer(nn.Module):

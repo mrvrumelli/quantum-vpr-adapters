@@ -199,6 +199,10 @@ The [Stage 3.2 report](experiments/quantum-stage-3-2/README.md) compares trainab
 
 The [Stage 3.3 report](experiments/quantum-stage-3-3/README.md) evaluates fixed Gardens Point adapters on VPR-Bench Corridor. It includes paired transfer results, four-dimensional readout and Jacobian diagnostics, residual geometry, CPU profiles, and reproduction commands.
 
+### Native CosPlace-32 residual comparison
+
+Use `extract --descriptor-dim 32` with the official ResNet-18 32-dimensional checkpoint and a separate cache directory. The [CosPlace-32 report](experiments/cosplace32-residual/README.md) compares the unadapted descriptors, a 32-wide residual MLP, and an eight-qubit residual adapter on the existing validation and test splits. It includes per-query ranks, parameter counts, and commands to reproduce the frozen test evaluation.
+
 ## Tests
 
 Run the unit suite and offline CLI smoke tests on generated images, synthetic descriptors, and synthetic labels. The optional Phase 1 real-weight test runs when `COSPLACE_CHECKPOINT` is set.

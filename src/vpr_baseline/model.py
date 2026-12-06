@@ -12,6 +12,13 @@ DESCRIPTOR_DIM = 512
 CHECKPOINT_NAME = "resnet18_512_cosplace.pth"
 CHECKPOINT_URL = f"https://github.com/gmberton/CosPlace/releases/download/v1.0/{CHECKPOINT_NAME}"
 CHECKPOINT_SHA256 = "db09310a175e325fe25e7a460b41886ab9357b19c41d370a9ed3ed81bc9abf9f"
+CHECKPOINTS = {
+    DESCRIPTOR_DIM: (CHECKPOINT_URL, CHECKPOINT_SHA256),
+    32: (
+        "https://github.com/gmberton/CosPlace/releases/download/v1.0/resnet18_32_cosplace.pth",
+        "35222876f311283ae4c9ef3a1d32e5ba748524dd4549db692bf90d4ffea3ce4e",
+    ),
+}
 
 
 class _ChannelNormalize(nn.Module):
@@ -30,7 +37,7 @@ class _GeM(nn.Module):
 
 
 class _CosPlace(nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, descriptor_dim: int) -> None:
         super().__init__()
         resnet = resnet18(weights=None)
         self.backbone = nn.Sequential(*list(resnet.children())[:-2])
@@ -38,7 +45,7 @@ class _CosPlace(nn.Module):
             _ChannelNormalize(),
             _GeM(),
             nn.Flatten(1),
-            nn.Linear(resnet.fc.in_features, DESCRIPTOR_DIM),
+            nn.Linear(resnet.fc.in_features, descriptor_dim),
             _ChannelNormalize(),
         )
 
@@ -46,17 +53,20 @@ class _CosPlace(nn.Module):
         return self.aggregation(self.backbone(images))
 
 
-def load_cosplace(checkpoint: Path) -> nn.Module:
+def load_cosplace(checkpoint: Path, descriptor_dim: int = DESCRIPTOR_DIM) -> nn.Module:
     """Verify the exact official asset and load every model parameter on CPU."""
+    if descriptor_dim not in CHECKPOINTS:
+        raise ValueError(f"unsupported CosPlace descriptor dimension: {descriptor_dim}")
+    url, expected_digest = CHECKPOINTS[descriptor_dim]
     if not checkpoint.is_file():
-        raise FileNotFoundError(f"CosPlace checkpoint missing at {checkpoint}. Download {CHECKPOINT_URL}")
+        raise FileNotFoundError(f"CosPlace checkpoint missing at {checkpoint}. Download {url}")
     with checkpoint.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if digest != CHECKPOINT_SHA256:
-            raise ValueError(f"Unexpected SHA-256 for {checkpoint}: {digest}. Download {CHECKPOINT_URL}")
+        if digest != expected_digest:
+            raise ValueError(f"Unexpected SHA-256 for {checkpoint}: {digest}. Download {url}")
         stream.seek(0)
         state = torch.load(stream, map_location="cpu", weights_only=True)
 
-    model = _CosPlace()
+    model = _CosPlace(descriptor_dim)
     model.load_state_dict(state, strict=True)
     return model.requires_grad_(False).eval()

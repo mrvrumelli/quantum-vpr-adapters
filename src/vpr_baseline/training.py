@@ -1,5 +1,6 @@
 """Train descriptor adapters with split-local, temporally filtered triplets."""
 
+import hashlib
 import json
 import math
 import re
@@ -123,6 +124,8 @@ def train_adapter(
     features = feature_spec(train)
     if features != feature_spec(val):
         raise ValueError("train and validation descriptor caches use different features")
+    if adapter.descriptor_dim != features["descriptor_dim"]:
+        raise ValueError("adapter descriptor dimension differs from the training cache")
     train_pool = build_triplet_pool(train.gallery.images, train.query.images, train_positives, config.negative_window)
     val_pool = build_triplet_pool(val.gallery.images, val.query.images, val_positives, config.negative_window)
     val_triplets = val_pool.all_triplets()
@@ -139,12 +142,14 @@ def train_adapter(
     best_score = ()
     best_epoch = 0
     best_state = {}
+    triplet_order = hashlib.sha256()
     for epoch in range(1, config.epochs + 1):
         if monitor is not None:
             started = perf_counter()
         model.train()
         total_loss = 0.0
         triplets = train_pool.sample(rng)
+        triplet_order.update(triplets.numpy().astype("<i8", copy=False).tobytes())
         for batch in triplets.split(config.batch_size):
             q, p, n = batch.unbind(dim=1)
             optimizer.zero_grad(set_to_none=True)
@@ -190,6 +195,7 @@ def train_adapter(
         "torch": str(torch.__version__), "device": "cpu", "threads": torch.get_num_threads(),
         "train_query_count": len(train_queries), "val_query_count": len(val.query.images),
         "validation_triplet_count": len(val_triplets), "epochs_run": len(history),
+        "triplet_order_sha256": triplet_order.hexdigest(),
         "best_epoch": best_epoch, "best_validation_recall": history[best_epoch - 1]["val_recall"],
         "history": history,
     }

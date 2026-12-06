@@ -1,0 +1,13 @@
+split,model,control,seed,delta_recall_at_1_pp,delta_recall_at_5_pp,delta_recall_at_10_pp,delta_MRR,rank_improved,rank_worsened,rank_unchanged,delta_recall_at_1_pp_sample_sd,delta_recall_at_5_pp_sample_sd,delta_recall_at_10_pp_sample_sd,delta_MRR_sample_sd,rank_improved_sample_sd,rank_worsened_sample_sd,rank_unchanged_sample_sd
+train,classical,cosplace,42,0.0,0.0,0.0,0.0,0,0,80,,,,,,,
+train,classical,cosplace,123,0.0,0.0,0.0,0.0,0,0,80,,,,,,,
+train,classical,cosplace,2026,0.0,0.0,0.0,0.0,0,0,80,,,,,,,
+train,classical,cosplace,mean,0.0,0.0,0.0,0.0,0,0,80,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+train,quantum,cosplace,42,0.0,-1.25,0.0,-0.0004166666666666669,0,1,79,,,,,,,
+train,quantum,cosplace,123,0.0,0.0,0.0,0.0,0,0,80,,,,,,,
+train,quantum,cosplace,2026,1.25,2.5,0.0,0.015194383843280904,12,0,68,,,,,,,
+train,quantum,cosplace,mean,0.4166666666666667,0.4166666666666667,0.0,0.004925905725538079,4,0.3333333333333333,75.66666666666667,0.7216878364870322,1.9094065395649333,0.0,0.008895202916105972,6.928203230275509,0.5773502691896257,6.6583281184793925
+train,quantum,classical,42,0.0,-1.25,0.0,-0.0004166666666666669,0,1,79,,,,,,,
+train,quantum,classical,123,0.0,0.0,0.0,0.0,0,0,80,,,,,,,
+train,quantum,classical,2026,1.25,2.5,0.0,0.015194383843280904,12,0,68,,,,,,,
+train,quantum,classical,mean,0.4166666666666667,0.4166666666666667,0.0,0.004925905725538079,4,0.3333333333333333,75.66666666666667,0.7216878364870322,1.9094065395649333,0.0,0.008895202916105972,6.928203230275509,0.5773502691896257,6.6583281184793925

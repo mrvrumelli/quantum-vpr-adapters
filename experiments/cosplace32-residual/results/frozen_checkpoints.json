@@ -1,0 +1,106 @@
+{
+  "models": {
+    "classical": {
+      "kind": "residual",
+      "down_dim": 32,
+      "hidden_dim": 32,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "mlp",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 32
+    },
+    "quantum": {
+      "kind": "residual",
+      "down_dim": 32,
+      "hidden_dim": 32,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "quantum32",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 32
+    }
+  },
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "feature_spec": {
+    "descriptor_dim": 32,
+    "checkpoint_sha256": "35222876f311283ae4c9ef3a1d32e5ba748524dd4549db692bf90d4ffea3ce4e",
+    "image_size_hw": [
+      384,
+      512
+    ],
+    "resize": "bilinear_antialias",
+    "rgb_mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "rgb_std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "l2_normalized": true
+  },
+  "validation_cache_sha256": "20798adb8adb554e1f6d64045ea5c337e2c1075eb26dd69dcd093ab32ea8ca4a",
+  "checkpoints": [
+    {
+      "model": "classical",
+      "seed": 42,
+      "checkpoint": "classical-s42/best.pt",
+      "sha256": "40e6a608db02d18ba4bc7cfa8c84cb6aae50a368205460fb1a2e7630bd9c15b0",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "classical",
+      "seed": 123,
+      "checkpoint": "classical-s123/best.pt",
+      "sha256": "1f8b21b317d54b342504968d8c3f91e90bdfb4a5f0054ca67f0f988577e57dc4",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "classical",
+      "seed": 2026,
+      "checkpoint": "classical-s2026/best.pt",
+      "sha256": "280315593ced16e5d8dc4714526bde6e17dfc155474a5dafb46f18d3e49ccd4e",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "model": "quantum",
+      "seed": 42,
+      "checkpoint": "quantum-s42/best.pt",
+      "sha256": "b8a9f28c83233f430d9a78de98b2297d593555df2e482f2b9a6459c693af5ec4",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "quantum",
+      "seed": 123,
+      "checkpoint": "quantum-s123/best.pt",
+      "sha256": "d40a9f3653ac7c1dbb129c457d582b379db8049b1375d71b9b1bb45640f2bcdf",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "quantum",
+      "seed": 2026,
+      "checkpoint": "quantum-s2026/best.pt",
+      "sha256": "da06011111af98d22d2a9736892e1668cbdad9eb72d1672785ae2bcc8668b1c6",
+      "selected_epoch": 27,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    }
+  ]
+}
