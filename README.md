@@ -205,6 +205,8 @@ Use `extract --descriptor-dim 32` with the official ResNet-18 32-dimensional che
 
 The [five-qubit amplitude follow-up](experiments/cosplace32-residual/AMPLITUDE.md) adds signed amplitude encoding and compares it with those three archived arms using paired query ranks and simulator measurements.
 
+The [matched encoding comparison](experiments/cosplace32-residual/ENCODINGS.md) adds a seven-round five-qubit Angle circuit and reports paired results against the archived quantum adapters on Gardens Point and the independent Corridor route.
+
 ## Tests
 
 Run the unit suite and offline CLI smoke tests on generated images, synthetic descriptors, and synthetic labels. The optional Phase 1 real-weight test runs when `COSPLACE_CHECKPOINT` is set.

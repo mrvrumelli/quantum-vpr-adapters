@@ -1,0 +1,4 @@
+split,model,runs,queries_per_run,MRR_mean,MRR_sample_sd,recall_at_1_percent_mean,recall_at_1_percent_sample_sd,recall_at_5_percent_mean,recall_at_5_percent_sample_sd,recall_at_10_percent_mean,recall_at_10_percent_sample_sd,hits_at_1_mean,hits_at_1_sample_sd,hits_at_5_mean,hits_at_5_sample_sd,hits_at_10_mean,hits_at_10_sample_sd
+test,quantum,3,50,0.3603347257504614,0.005257510746920279,18.666666666666668,1.1547005383792515,60.0,0.0,68.0,0.0,9.333333333333334,0.5773502691896257,30,0.0,34,0.0
+test,amplitude,3,50,0.36464712692421664,0.0010100711619047051,20.0,0.0,58.0,0.0,68.0,0.0,10,0.0,29,0.0,34,0.0
+test,angle5,3,50,0.3531837462503097,0.002884976473827774,18.0,0.0,58.666666666666664,1.1547005383792515,68.0,0.0,9,0.0,29.333333333333332,0.5773502691896257,34,0.0

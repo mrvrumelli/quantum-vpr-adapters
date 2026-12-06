@@ -1,0 +1,4 @@
+model,qubits,encoding_rounds,data_ry,fixed_rz,trainable_layers,classical_trainable,quantum_trainable,two_qubit_cnots,block_scheduled_pre_readout_depth
+quantum,8,4,32,0,4,1056,64,28,40
+amplitude,5,0,0,0,2,1056,20,8,12
+angle5,5,7,32,30,2,1056,20,32,49

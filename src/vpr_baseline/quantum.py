@@ -19,6 +19,11 @@ def encode_angles(features: Tensor) -> Tensor:
     return math.pi * features.tanh()
 
 
+def _check_cosplace32(features: Tensor) -> None:
+    if features.ndim != 2 or features.shape[1] != 32 or features.dtype not in (torch.float32, torch.float64):
+        raise ValueError("expected a (batch, 32) float32 or float64 feature matrix")
+
+
 class _StatevectorCircuit(nn.Module):
     def __init__(self, qubits: int) -> None:
         super().__init__()
@@ -49,7 +54,7 @@ class _StatevectorCircuit(nn.Module):
         return state * phase
 
     def _encode(self, state: Tensor, angles: Tensor) -> Tensor:
-        for wire in range(self.qubits):
+        for wire in range(angles.shape[1]):
             state = self._ry(state, wire, angles[:, wire])
         return state
 
@@ -108,8 +113,7 @@ class ReuploadingQuantumMixer(_StatevectorCircuit):
         self.register_buffer("readout_signs", torch.cat((self.z_signs, zz_signs), dim=1), persistent=False)
 
     def statevector(self, features: Tensor) -> Tensor:
-        if features.ndim != 2 or features.shape[1] != self.width or features.dtype not in (torch.float32, torch.float64):
-            raise ValueError("expected a (batch, 32) float32 or float64 feature matrix")
+        _check_cosplace32(features)
         angles = math.pi * features.reshape(len(features), self.rounds, self.qubits)
         state = self.initial.to(angles.dtype).expand(len(features), -1)
         for group, layer in zip(angles.unbind(dim=1), self.angles, strict=True):
@@ -120,8 +124,8 @@ class ReuploadingQuantumMixer(_StatevectorCircuit):
         return self._measure(self.statevector(features), self.readout_signs)
 
 
-class AmplitudeQuantumMixer(_StatevectorCircuit):
-    """Signed 32-component amplitude encoding with 16 Z and 16 X observables."""
+class _FiveQubitMixer(_StatevectorCircuit):
+    """Shared trainable block and 16 Z-type plus 16 X-type observables."""
 
     # Single wires, all lexicographic pairs, then the five-wire parity per axis.
     supports = tuple((i,) for i in range(5)) + tuple(combinations(range(5), 2)) + (tuple(range(5)),)
@@ -138,10 +142,7 @@ class AmplitudeQuantumMixer(_StatevectorCircuit):
         self.register_buffer("x_indices", x_indices, persistent=False)
 
     def prepare_state(self, features: Tensor) -> Tensor:
-        if features.ndim != 2 or features.shape[1] != self.state_size or features.dtype not in (torch.float32, torch.float64):
-            raise ValueError("expected a (batch, 32) float32 or float64 feature matrix")
-        amplitudes = l2_normalize(features)
-        return torch.complex(amplitudes, torch.zeros_like(amplitudes))
+        raise NotImplementedError
 
     def statevector(self, features: Tensor) -> Tensor:
         state = self.prepare_state(features)
@@ -156,6 +157,33 @@ class AmplitudeQuantumMixer(_StatevectorCircuit):
         # A tensor product of X operators XORs its wire mask into the basis index.
         x_values = (state.real[:, None] * partners.real + state.imag[:, None] * partners.imag).sum(dim=-1)
         return torch.cat((z_values, x_values.clamp(-1, 1)), dim=1)
+
+
+class AmplitudeQuantumMixer(_FiveQubitMixer):
+    """Initialize the five-qubit state with all 32 signed amplitudes."""
+
+    def prepare_state(self, features: Tensor) -> Tensor:
+        _check_cosplace32(features)
+        amplitudes = l2_normalize(features)
+        return torch.complex(amplitudes, torch.zeros_like(amplitudes))
+
+
+class FiveQubitAngleMixer(_FiveQubitMixer):
+    """Load 32 components in six full rounds and one two-wire round."""
+
+    interleave_rz = math.pi / 4
+
+    def prepare_state(self, features: Tensor) -> Tensor:
+        _check_cosplace32(features)
+        rounds = (math.pi * features).split(self.qubits, dim=1)
+        state = self.initial.to(features.dtype).expand(len(features), -1)
+        phase = features.new_tensor(self.interleave_rz)
+        for angles in rounds[:-1]:
+            state = self._encode(state, angles)
+            for wire in range(self.qubits):
+                state = self._rz(state, wire, phase)
+            state = self._chain(state)
+        return self._encode(state, rounds[-1])
 
 
 class ClassicalMixer(nn.Module):

@@ -1,18 +1,45 @@
+import math
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import torch
 
 from vpr_baseline.adapters import AdapterConfig, MLPAdapter, load_adapter
 from vpr_baseline.cache import DescriptorSet, SplitCache
 from vpr_baseline.data import ImageRecord
-from vpr_baseline.quantum import AmplitudeQuantumMixer, ReuploadingQuantumMixer
+from vpr_baseline.quantum import AmplitudeQuantumMixer, FiveQubitAngleMixer, ReuploadingQuantumMixer
 from vpr_baseline.retrieval import l2_normalize
 from vpr_baseline.training import TrainConfig, train_adapter
 
 
 class CosPlace32AdapterTests(unittest.TestCase):
+    def test_five_qubit_angle_mapping_and_partial_round(self):
+        circuit = FiveQubitAngleMixer(depth=2).double()
+        inputs = l2_normalize(torch.arange(-35., 29., dtype=torch.float64).reshape(2, 32))
+        with patch.object(circuit, "_ry", wraps=circuit._ry) as ry, \
+             patch.object(circuit, "_rz", wraps=circuit._rz) as rz, \
+             patch.object(circuit, "_chain", wraps=circuit._chain) as chain:
+            state = circuit.prepare_state(inputs)
+        self.assertEqual(ry.call_count, 32)
+        self.assertEqual([call.args[1] for call in ry.call_args_list], list(range(5)) * 6 + [0, 1])
+        for component, call in enumerate(ry.call_args_list):
+            torch.testing.assert_close(call.args[2], math.pi * inputs[:, component], rtol=0, atol=0)
+        self.assertEqual([call.args[1] for call in rz.call_args_list], list(range(5)) * 6)
+        self.assertEqual(chain.call_count, 6)
+        for call in rz.call_args_list:
+            self.assertEqual(call.args[2].item(), math.pi / 4)
+        torch.testing.assert_close(state.abs().square().sum(dim=1), torch.ones(2, dtype=inputs.dtype))
+
+    def test_interleaving_distinguishes_inputs_with_equal_per_wire_angle_sums(self):
+        circuit = FiveQubitAngleMixer(depth=2).double()
+        inputs = torch.zeros(2, 32, dtype=torch.float64)
+        inputs[0, 0] = inputs[1, 5] = 1
+        initial = circuit.prepare_state(inputs)
+        overlap = (initial[0].conj() * initial[1]).sum().abs().item()
+        self.assertLess(overlap, 0.99)
+
     def test_signed_amplitude_preparation_and_relative_sign_readout(self):
         circuit = AmplitudeQuantumMixer(depth=2).double()
         z = torch.zeros(1, 32, dtype=torch.float64)
@@ -104,7 +131,7 @@ class CosPlace32AdapterTests(unittest.TestCase):
         inputs = l2_normalize(torch.arange(1., 65.).reshape(2, 32))
         heads = []
         with torch.random.fork_rng(devices=[]):
-            for transform, count in (("mlp", 2112), ("quantum32", 1120), ("amplitude32", 1076)):
+            for transform, count in (("mlp", 2112), ("quantum32", 1120), ("amplitude32", 1076), ("angle32", 1076)):
                 torch.manual_seed(42)
                 model = MLPAdapter(AdapterConfig("residual", 32, 32, descriptor_dim=32, transform=transform))
                 projected, readout, correction, _ = model.components(inputs)
@@ -132,7 +159,7 @@ class CosPlace32AdapterTests(unittest.TestCase):
         labels = [{row} for row in range(4)]
         digests = []
         with TemporaryDirectory() as directory:
-            for transform in ("mlp", "quantum32", "amplitude32"):
+            for transform in ("mlp", "quantum32", "amplitude32", "angle32"):
                 config = AdapterConfig("residual", 32, 32, descriptor_dim=32, transform=transform)
                 folder = Path(directory) / transform
                 result = train_adapter(config, TrainConfig(epochs=2, seed=42), caches["train"], labels,

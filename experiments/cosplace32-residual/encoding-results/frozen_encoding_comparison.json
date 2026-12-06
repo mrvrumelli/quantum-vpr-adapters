@@ -1,0 +1,121 @@
+{
+  "models": {
+    "quantum": {
+      "kind": "residual",
+      "down_dim": 32,
+      "hidden_dim": 32,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "quantum32",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 32
+    },
+    "amplitude": {
+      "kind": "residual",
+      "down_dim": 32,
+      "hidden_dim": 32,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "amplitude32",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 32
+    },
+    "angle5": {
+      "kind": "residual",
+      "down_dim": 32,
+      "hidden_dim": 32,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "angle32",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 32
+    }
+  },
+  "angle_interleave_rz_radians": 0.7853981633974483,
+  "validation_cache_sha256": "20798adb8adb554e1f6d64045ea5c337e2c1075eb26dd69dcd093ab32ea8ca4a",
+  "amplitude_archive_sha256": "35da0aa07676423bc7c9f6107980059aed30eb95ae82be88b8ba2121c8c4e91c",
+  "angle_archive_sha256": "956cf9f7de1b61f7622345d589ca3fc757ad584559e5095d15639ab26e9dcbe4",
+  "checkpoints": [
+    {
+      "model": "quantum",
+      "seed": 42,
+      "checkpoint": "quantum-s42/best.pt",
+      "sha256": "b8a9f28c83233f430d9a78de98b2297d593555df2e482f2b9a6459c693af5ec4",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "quantum",
+      "seed": 123,
+      "checkpoint": "quantum-s123/best.pt",
+      "sha256": "d40a9f3653ac7c1dbb129c457d582b379db8049b1375d71b9b1bb45640f2bcdf",
+      "selected_epoch": 1,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "quantum",
+      "seed": 2026,
+      "checkpoint": "quantum-s2026/best.pt",
+      "sha256": "da06011111af98d22d2a9736892e1668cbdad9eb72d1672785ae2bcc8668b1c6",
+      "selected_epoch": 27,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "model": "amplitude",
+      "seed": 42,
+      "checkpoint": "amplitude-d2-s42/best.pt",
+      "sha256": "8ca2a3983d9032255ee8ee03c486dd37c3c87f4f27c8ed711cb12ab4f6a80213",
+      "selected_epoch": 7,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "amplitude",
+      "seed": 123,
+      "checkpoint": "amplitude-d2-s123/best.pt",
+      "sha256": "18f18311b6a5cc05bd9bf50cb495cfc828dd60f0bb192940691ab585948c3308",
+      "selected_epoch": 9,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "amplitude",
+      "seed": 2026,
+      "checkpoint": "amplitude-d2-s2026/best.pt",
+      "sha256": "14b326361e0a2405363418a840ddbabf78ea6f71633a765b8c781c01bc411069",
+      "selected_epoch": 3,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "model": "angle5",
+      "seed": 42,
+      "checkpoint": "angle5-s42/best.pt",
+      "sha256": "0dcde39b14d3f297c026526c2b5a81621d31fbe02da2d48014bf7d67ac0b64f8",
+      "selected_epoch": 5,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "angle5",
+      "seed": 123,
+      "checkpoint": "angle5-s123/best.pt",
+      "sha256": "de25223607d601bc980d4a9a4b195ef837c96f928a167ca5e91d40686d781b34",
+      "selected_epoch": 47,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "angle5",
+      "seed": 2026,
+      "checkpoint": "angle5-s2026/best.pt",
+      "sha256": "29b540427f3175ca03671a9f45561da6da2ae6a905eef25ed14a93277fd1b70b",
+      "selected_epoch": 49,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    }
+  ]
+}
