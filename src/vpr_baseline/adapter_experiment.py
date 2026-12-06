@@ -3,13 +3,13 @@
 import argparse
 import csv
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from statistics import mean, stdev
 
 import torch
 
-from .adapters import ADAPTER_KINDS, AdapterConfig, MLPAdapter, load_adapter
+from .adapters import ADAPTER_KINDS, AdapterConfig, MLPAdapter, feature_spec, load_adapter
 from .cache import SplitCache, load_split_cache
 from .data import load_manifests, load_positives, load_training_positives
 from .diagnostics import descriptor_geometry, first_positive_ranks, pair_similarities, rank_changes, residual_stats
@@ -28,6 +28,59 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(stream, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def load_run(folder, cache, expected, seed):
+    history = json.loads((folder / "history.json").read_text(encoding="utf-8"))
+    model, epoch = load_adapter(folder / "best.pt", cache)
+    if model.config != expected or history["training"] != asdict(replace(TRAINING, seed=seed)):
+        raise ValueError(f"unexpected model or training configuration: {folder}")
+    score = max(history["history"], key=lambda row: tuple(row["val_recall"][f"Recall@{k}"] for k in RECALL_KS))
+    if epoch != score["epoch"] or epoch != history["best_epoch"] or history["epochs_run"] != TRAINING.epochs:
+        raise ValueError(f"checkpoint does not match the fixed budget and validation selection: {folder}")
+    return model, epoch, history
+
+
+@torch.inference_mode()
+def collect_split(dataset, cache, feature_settings, runs):
+    split = cache.split
+    if feature_spec(cache) != feature_settings:
+        raise ValueError(f"{split} cache preprocessing or weights differ from validation")
+    query, gallery = cache.query.descriptors, cache.gallery.descriptors
+    if split == "train":
+        positives = load_training_positives(dataset, cache.gallery.images, cache.query.images)
+    else:
+        positives = load_positives(dataset, split, cache.gallery.images, cache.query.images)
+    ranks_by_run, rows, query_rows = {}, [], []
+    for (arm, seed), (model, epoch) in runs.items():
+        q, g = (query, gallery) if model is None else (model(query), model(gallery))
+        ranking = rank_cosine(q, g, len(g))
+        ranks = first_positive_ranks(ranking, positives)
+        ranks_by_run[arm, seed] = ranks
+        identity = {"split": split, "model": arm, "seed": seed, "selected_epoch": epoch}
+        record = {**identity, "queries": len(q), "gallery": len(g), "MRR": ranks.double().reciprocal().mean().item()}
+        for k in RECALL_KS:
+            hits = int((ranks <= k).sum())
+            record.update({f"hits_at_{k}": hits, f"recall_at_{k}_percent": 100 * hits / len(q)})
+        rows.append(record)
+        for qi, rank in enumerate(ranks.tolist()):
+            first = cache.gallery.images[ranking[qi, rank - 1].item()]
+            query_rows.append({**identity, "query_id": cache.query.images[qi].image_id,
+                               "first_correct_gallery_id": first.image_id, "first_correct_rank": rank})
+
+    return rows, query_rows, ranks_by_run
+
+
+def summarize_scores(rows, arms):
+    summaries = []
+    for arm in arms:
+        scores = [row for row in rows if row["model"] == arm]
+        summary = {"split": scores[0]["split"], "model": arm, "runs": len(scores), "queries_per_run": scores[0]["queries"]}
+        for key in ("MRR", *(f"recall_at_{k}_percent" for k in RECALL_KS), *(f"hits_at_{k}" for k in RECALL_KS)):
+            values = [row[key] for row in scores]
+            summary.update({f"{key}_mean": mean(values), f"{key}_sample_sd": stdev(values) if len(values) > 1 else None})
+        summaries.append(summary)
+    return summaries
 
 
 @torch.inference_mode()

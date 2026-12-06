@@ -18,13 +18,28 @@ from .retrieval import evaluate_recall, evaluate_retrieval, l2_normalize
 ADAPTER_KINDS = ("direct", "residual")
 BOTTLENECK_ACTIVATIONS = ("relu", "leaky_relu")
 NATIVE_QUANTUM_TRANSFORMS = ("quantum32", "amplitude32", "angle32")
-ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity", *NATIVE_QUANTUM_TRANSFORMS)
+BLOCK_AMPLITUDE_TRANSFORMS = ("block_amplitude_zero", "block_amplitude_signed")
+ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity", *NATIVE_QUANTUM_TRANSFORMS,
+                      *BLOCK_AMPLITUDE_TRANSFORMS)
+AMPLITUDE_BLOCK_WIDTH = 32
 LEAKY_RELU_SLOPE = 0.01
 RESIDUAL_UP_INIT_SCALE = 0.05
 CHECKPOINT_VERSION = 1
 FEATURE_FIELDS = (
     "descriptor_dim", "checkpoint_sha256", "image_size_hw", "resize", "rgb_mean", "rgb_std", "l2_normalized"
 )
+
+
+def canonicalize_amplitude_blocks(blocks: Tensor) -> tuple[Tensor, Tensor]:
+    """Return canonical unit blocks and signed norms, with zeros fixed at zero."""
+    # argmax returns the first maximal index. Scaling by that signed component
+    # before the norm keeps tiny, nonzero blocks from underflowing.
+    pivots = blocks.abs().argmax(dim=-1, keepdim=True)
+    peaks = blocks.gather(-1, pivots)
+    nonzero = peaks != 0
+    scaled = blocks / torch.where(nonzero, peaks, 1)
+    norms = scaled.norm(dim=-1, keepdim=True)
+    return scaled / torch.where(nonzero, norms, 1), peaks * norms
 
 
 @dataclass(frozen=True)
@@ -61,14 +76,17 @@ class AdapterConfig:
             raise ValueError("CosPlace-32 requires a residual adapter with 32-wide layers")
         if self.transform in NATIVE_QUANTUM_TRANSFORMS and self.descriptor_dim != 32:
             raise ValueError(f"{self.transform} requires native CosPlace-32 descriptors")
+        if self.transform in BLOCK_AMPLITUDE_TRANSFORMS and (self.descriptor_dim != DESCRIPTOR_DIM or self.kind != "residual"):
+            raise ValueError("block amplitude encoding requires a CosPlace-512 residual adapter")
         if self.transform in ("quantum", "surrogate", "identity") and self.hidden_dim != QUBITS:
             raise ValueError("mixer controls require a four-dimensional bottleneck")
         if type(self.circuit_depth) is not int or self.circuit_depth < 1:
             raise ValueError("circuit depth must be a positive integer")
         if type(self.entangle) is not bool or type(self.train_quantum) is not bool:
             raise ValueError("entangle and train_quantum must be boolean")
-        if self.transform not in ("quantum", "amplitude32", "angle32") and self.circuit_depth != 2:
-            raise ValueError("circuit depth is configurable only for quantum, amplitude32 and angle32")
+        variable_depth = ("quantum", "amplitude32", "angle32", *BLOCK_AMPLITUDE_TRANSFORMS)
+        if self.transform not in variable_depth and self.circuit_depth != 2:
+            raise ValueError("this transform does not accept a custom circuit depth")
         if self.transform != "quantum" and (not self.entangle or not self.train_quantum):
             raise ValueError("entanglement and freezing options require the four-qubit quantum transform")
         classical_residual = self.kind == "residual" and self.transform == "mlp"
@@ -85,7 +103,11 @@ class MLPAdapter(nn.Module):
         super().__init__()
         self.config = config
         activation = nn.LeakyReLU(LEAKY_RELU_SLOPE) if config.activation == "leaky_relu" else nn.ReLU()
-        if config.descriptor_dim == 32:
+        if config.transform in BLOCK_AMPLITUDE_TRANSFORMS:
+            self.down = nn.Identity()
+            self.mlp = nn.Identity()
+            self.up = nn.Linear(AMPLITUDE_BLOCK_WIDTH + 1, AMPLITUDE_BLOCK_WIDTH, bias=config.up_bias)
+        elif config.descriptor_dim == 32:
             self.up = nn.Linear(32, 32, bias=config.up_bias)
             self.down = nn.Identity()
             self.mlp = nn.Sequential(nn.Linear(32, 32), activation) if config.transform == "mlp" else nn.Identity()
@@ -98,7 +120,7 @@ class MLPAdapter(nn.Module):
             self.mixer = QuantumMixer(config.circuit_depth, entangle=config.entangle, trainable=config.train_quantum)
         elif config.transform == "quantum32":
             self.mixer = ReuploadingQuantumMixer()
-        elif config.transform == "amplitude32":
+        elif config.transform in ("amplitude32", *BLOCK_AMPLITUDE_TRANSFORMS):
             self.mixer = AmplitudeQuantumMixer(config.circuit_depth)
         elif config.transform == "angle32":
             self.mixer = FiveQubitAngleMixer(config.circuit_depth)
@@ -112,10 +134,26 @@ class MLPAdapter(nn.Module):
                 if self.up.bias is not None:
                     self.up.bias.mul_(RESIDUAL_UP_INIT_SCALE)
 
+    def _block_components(self, descriptors: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        blocks = descriptors.reshape(-1, AMPLITUDE_BLOCK_WIDTH)
+        canonical, signed_norms = canonicalize_amplitude_blocks(blocks)
+        active = signed_norms[:, 0].nonzero().flatten()
+        measurements = torch.zeros_like(blocks)
+        if active.numel():
+            measurements = measurements.index_copy(0, active, self.mixer(canonical.index_select(0, active)))
+        norm_slot = signed_norms if self.config.transform == "block_amplitude_signed" else torch.zeros_like(signed_norms)
+        inputs = torch.cat((measurements, norm_slot), dim=-1)
+        delta = torch.where(signed_norms != 0, self.up(inputs), 0).reshape_as(descriptors)
+        blocks_per_descriptor = descriptors.shape[1] // AMPLITUDE_BLOCK_WIDTH
+        raw = descriptors + self.config.alpha * delta
+        return canonical.reshape_as(descriptors), inputs.unflatten(0, (len(descriptors), blocks_per_descriptor)), delta, raw
+
     def components(self, descriptors: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         dim = self.config.descriptor_dim
         if descriptors.ndim != 2 or descriptors.shape[1] != dim:
             raise ValueError(f"expected a (batch, {dim}) descriptor matrix")
+        if self.config.transform in BLOCK_AMPLITUDE_TRANSFORMS:
+            return self._block_components(descriptors)
         bottleneck = self.mlp(self.down(descriptors))
         features = self.mixer(bottleneck) if self.mixer is not None else bottleneck
         delta = self.up(features)

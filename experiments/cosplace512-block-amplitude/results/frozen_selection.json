@@ -1,0 +1,132 @@
+{
+  "models": {
+    "zero": {
+      "kind": "residual",
+      "down_dim": 8,
+      "hidden_dim": 4,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "block_amplitude_zero",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 512
+    },
+    "signed": {
+      "kind": "residual",
+      "down_dim": 8,
+      "hidden_dim": 4,
+      "alpha": 0.1,
+      "up_bias": true,
+      "activation": "relu",
+      "transform": "block_amplitude_signed",
+      "circuit_depth": 2,
+      "entangle": true,
+      "train_quantum": true,
+      "descriptor_dim": 512
+    }
+  },
+  "block_width": 32,
+  "blocks": 16,
+  "train_settings": {
+    "epochs": 50,
+    "learning_rate": 0.001,
+    "margin": 0.2,
+    "batch_size": 16,
+    "negative_window": 5,
+    "patience": 50,
+    "seed": 0
+  },
+  "seeds": [
+    42,
+    123,
+    2026,
+    7,
+    31415
+  ],
+  "validation_cache_sha256": "98e20642eb02059f018af6babd219aada46b1e75f4eacd72a48d5542e3e04d49",
+  "train_cache_sha256": "7af8399ebd3e44bf58d33a6712575efe194414ff4ca80703dd16c9518ec6f124",
+  "checkpoints": [
+    {
+      "model": "zero",
+      "seed": 42,
+      "checkpoint": "zero-s42/best.pt",
+      "sha256": "c55a05f2fda0bd7c6e8cdbd73264acf56724977cc8acc588de5fcb92e31e2ce2",
+      "selected_epoch": 29,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "signed",
+      "seed": 42,
+      "checkpoint": "signed-s42/best.pt",
+      "sha256": "46174c3c7603b88c54574163ed90bbc75520725b9ca2e080362083818a1b3d15",
+      "selected_epoch": 35,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "model": "zero",
+      "seed": 123,
+      "checkpoint": "zero-s123/best.pt",
+      "sha256": "2940b823b16cbff47f900847056483351493482d439c02c880ed232e39e8e96f",
+      "selected_epoch": 25,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "signed",
+      "seed": 123,
+      "checkpoint": "signed-s123/best.pt",
+      "sha256": "f068c1cd3198ee0e05467ffbb8eaa9602af3995e138684e67f6564d59a26ba94",
+      "selected_epoch": 25,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "model": "zero",
+      "seed": 2026,
+      "checkpoint": "zero-s2026/best.pt",
+      "sha256": "7df6bc1592c4868ee38b324b3967cb1165b4e8cb2a0d4558e8d4dc4c46af6952",
+      "selected_epoch": 20,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "model": "signed",
+      "seed": 2026,
+      "checkpoint": "signed-s2026/best.pt",
+      "sha256": "4873daef9ee5615aea9e961464006d73f6fe744007ba8ca4430a395e04a105e2",
+      "selected_epoch": 37,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "model": "zero",
+      "seed": 7,
+      "checkpoint": "zero-s7/best.pt",
+      "sha256": "dd92b520bf074cdcb8e36a4e02a337bdafddf3cc042e1444a72fa6cd5d26849f",
+      "selected_epoch": 17,
+      "triplet_order_sha256": "4b888a6460c34d0024e2f4664d9c685f6cf0107d0146efd4a5436cff64377652"
+    },
+    {
+      "model": "signed",
+      "seed": 7,
+      "checkpoint": "signed-s7/best.pt",
+      "sha256": "13c41c62778aec0f707bd44f80bcf9db72462ebfe0a8c55d5db167427b1e424f",
+      "selected_epoch": 28,
+      "triplet_order_sha256": "4b888a6460c34d0024e2f4664d9c685f6cf0107d0146efd4a5436cff64377652"
+    },
+    {
+      "model": "zero",
+      "seed": 31415,
+      "checkpoint": "zero-s31415/best.pt",
+      "sha256": "16cf64653affaef9ba75e653159c97516b5e7e9910b9055b7e23bada81a87770",
+      "selected_epoch": 19,
+      "triplet_order_sha256": "898f4dff499e747798a19b7c19f010bb52bacce95c4f6dd284d9b436be1ac2fb"
+    },
+    {
+      "model": "signed",
+      "seed": 31415,
+      "checkpoint": "signed-s31415/best.pt",
+      "sha256": "ca613b333d4e15344719926851167ee86841f473ac3b7f0d7b5e3de2d2ea9084",
+      "selected_epoch": 20,
+      "triplet_order_sha256": "898f4dff499e747798a19b7c19f010bb52bacce95c4f6dd284d9b436be1ac2fb"
+    }
+  ]
+}

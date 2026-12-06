@@ -207,6 +207,10 @@ The [five-qubit amplitude follow-up](experiments/cosplace32-residual/AMPLITUDE.m
 
 The [matched encoding comparison](experiments/cosplace32-residual/ENCODINGS.md) adds a seven-round five-qubit Angle circuit and reports paired results against the archived quantum adapters on Gardens Point and the independent Corridor route.
 
+### CosPlace-512 block amplitude comparison
+
+The [block amplitude report](experiments/cosplace512-block-amplitude/README.md) compares a shared five-qubit circuit over 16 ordered blocks with a real signed norm or a constant zero in the same readout slot. It includes per-seed scores, paired rank changes, gradient checks, and reproduction commands.
+
 ## Tests
 
 Run the unit suite and offline CLI smoke tests on generated images, synthetic descriptors, and synthetic labels. The optional Phase 1 real-weight test runs when `COSPLACE_CHECKPOINT` is set.
