@@ -203,6 +203,8 @@ The [Stage 3.3 report](experiments/quantum-stage-3-3/README.md) evaluates fixed 
 
 Use `extract --descriptor-dim 32` with the official ResNet-18 32-dimensional checkpoint and a separate cache directory. The [CosPlace-32 report](experiments/cosplace32-residual/README.md) compares the unadapted descriptors, a 32-wide residual MLP, and an eight-qubit residual adapter on the existing validation and test splits. It includes per-query ranks, parameter counts, and commands to reproduce the frozen test evaluation.
 
+The [five-qubit amplitude follow-up](experiments/cosplace32-residual/AMPLITUDE.md) adds signed amplitude encoding and compares it with those three archived arms using paired query ranks and simulator measurements.
+
 ## Tests
 
 Run the unit suite and offline CLI smoke tests on generated images, synthetic descriptors, and synthetic labels. The optional Phase 1 real-weight test runs when `COSPLACE_CHECKPOINT` is set.

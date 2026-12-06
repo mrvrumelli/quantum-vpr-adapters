@@ -36,6 +36,17 @@ def read_split(dataset, cache_dir, split):
     return cache
 
 
+def load_run(folder, cache, expected, seed):
+    history = json.loads((folder / "history.json").read_text(encoding="utf-8"))
+    model, epoch = load_adapter(folder / "best.pt", cache)
+    if model.config != expected or history["training"] != asdict(TrainConfig(epochs=50, patience=50, seed=seed)):
+        raise ValueError(f"unexpected model or training configuration: {folder}")
+    score = max(history["history"], key=lambda row: tuple(row["val_recall"][f"Recall@{k}"] for k in RECALL_KS))
+    if epoch != score["epoch"] or epoch != history["best_epoch"] or history["epochs_run"] != 50:
+        raise ValueError(f"checkpoint does not match the fixed budget and validation selection: {folder}")
+    return model, epoch, history
+
+
 def fixed_models(runs, cache):
     entries, diagnostics, models = [], [], {}
     triplets, initial_heads = {}, {}
@@ -43,13 +54,7 @@ def fixed_models(runs, cache):
         for seed in SEEDS:
             folder = runs / f"{arm}-s{seed}"
             checkpoint = folder / "best.pt"
-            history = json.loads((folder / "history.json").read_text(encoding="utf-8"))
-            model, epoch = load_adapter(checkpoint, cache)
-            if model.config != expected or history["training"] != asdict(TrainConfig(epochs=50, patience=50, seed=seed)):
-                raise ValueError(f"unexpected model or training configuration: {folder}")
-            score = max(history["history"], key=lambda row: tuple(row["val_recall"][f"Recall@{k}"] for k in RECALL_KS))
-            if epoch != score["epoch"] or epoch != history["best_epoch"] or history["epochs_run"] != 50:
-                raise ValueError(f"checkpoint does not match the fixed budget and validation selection: {folder}")
+            model, epoch, history = load_run(folder, cache, expected, seed)
             order_hash = history["triplet_order_sha256"]
             if triplets.setdefault(seed, order_hash) != order_hash:
                 raise ValueError(f"triplet order differed between models at seed {seed}")
@@ -83,7 +88,7 @@ def fixed_models(runs, cache):
 
 
 @torch.inference_mode()
-def export_split(dataset, cache, feature_settings, models, output):
+def collect_split(dataset, cache, feature_settings, runs):
     split = cache.split
     if feature_spec(cache) != feature_settings:
         raise ValueError(f"{split} cache preprocessing or weights differ from validation")
@@ -92,7 +97,6 @@ def export_split(dataset, cache, feature_settings, models, output):
         positives = load_training_positives(dataset, cache.gallery.images, cache.query.images)
     else:
         positives = load_positives(dataset, split, cache.gallery.images, cache.query.images)
-    runs = {("cosplace", None): (None, None), **models}
     ranks_by_run, rows, query_rows = {}, [], []
     for (arm, seed), (model, epoch) in runs.items():
         q, g = (query, gallery) if model is None else (model(query), model(gallery))
@@ -110,14 +114,26 @@ def export_split(dataset, cache, feature_settings, models, output):
             query_rows.append({**identity, "query_id": cache.query.images[qi].image_id,
                                "first_correct_gallery_id": first.image_id, "first_correct_rank": rank})
 
+    return rows, query_rows, ranks_by_run
+
+
+def summarize_scores(rows, arms):
     summaries = []
-    for arm in ("cosplace", *MODELS):
+    for arm in arms:
         scores = [row for row in rows if row["model"] == arm]
-        summary = {"split": split, "model": arm, "runs": len(scores), "queries_per_run": len(query)}
+        summary = {"split": scores[0]["split"], "model": arm, "runs": len(scores), "queries_per_run": scores[0]["queries"]}
         for key in ("MRR", *(f"recall_at_{k}_percent" for k in RECALL_KS), *(f"hits_at_{k}" for k in RECALL_KS)):
             values = [row[key] for row in scores]
             summary.update({f"{key}_mean": mean(values), f"{key}_sample_sd": stdev(values) if len(values) > 1 else None})
         summaries.append(summary)
+    return summaries
+
+
+def export_split(dataset, cache, feature_settings, models, output):
+    split = cache.split
+    rows, query_rows, ranks_by_run = collect_split(dataset, cache, feature_settings,
+                                                   {("cosplace", None): (None, None), **models})
+    summaries = summarize_scores(rows, ("cosplace", *MODELS))
 
     differences = []
     for arm, control in (("classical", "cosplace"), ("quantum", "cosplace"), ("quantum", "classical")):

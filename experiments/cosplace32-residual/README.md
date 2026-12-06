@@ -20,7 +20,7 @@ The quantum circuit starts in `|00000000⟩`. It repeats the following gates for
 2. Apply trainable `RZ(φ[r,i])` followed by trainable `RY(β[r,i])` on every wire. Initialize `φ` uniformly within `[-0.1, 0.1]` and `β` within `π/4 + [-0.1, 0.1]`.
 3. Apply the CNOT chain `0→1, 1→2, …, 6→7` in that order.
 
-The existing PyTorch statevector operations simulate 256 complex amplitudes per image. Readout concatenates the eight exact single-wire `⟨Zᵢ⟩` values, then the 24 exact `⟨ZᵢZⱼ⟩` values for `i < j` in lexicographic order, omitting the four pairs with `j − i = 4`. This gives six pair observables per wire and 32 classical values in total. The eight-qubit workflow has four fixed encoding rounds. The generic `--circuit-depth` flag applies to the legacy four-qubit circuit.
+The existing PyTorch statevector operations simulate 256 complex amplitudes per image. Readout concatenates the eight exact single-wire `⟨Zᵢ⟩` values, then the 24 exact `⟨ZᵢZⱼ⟩` values for `i < j` in lexicographic order, omitting the four pairs with `j − i = 4`. This gives six pair observables per wire and 32 classical values in total. The eight-qubit workflow has four fixed encoding rounds. The [amplitude follow-up](AMPLITUDE.md) compares this design with a five-qubit circuit.
 
 ## Training and checkpoint selection
 

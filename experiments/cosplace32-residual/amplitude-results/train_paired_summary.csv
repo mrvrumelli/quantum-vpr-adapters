@@ -1,0 +1,7 @@
+split,control,seed,amplitude_depth,queries,rank_improved,rank_worsened,rank_unchanged,delta_mrr,delta_recall_at_1_pp,delta_recall_at_5_pp,delta_recall_at_10_pp
+train,classical,42,2,80,2,1,77,-0.00010809842331581466,0.0,0.0,0.0
+train,classical,123,2,80,5,0,75,0.0014217379842379845,0.0,1.25,0.0
+train,classical,2026,2,80,2,0,78,6.552706552706549e-05,0.0,0.0,0.0
+train,quantum,42,2,80,3,1,76,0.0003085682433508523,0.0,1.25,0.0
+train,quantum,123,2,80,5,0,75,0.0014217379842379845,0.0,1.25,0.0
+train,quantum,2026,2,80,0,12,68,-0.015128856777753838,-1.25,-2.5,0.0

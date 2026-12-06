@@ -7,12 +7,53 @@ import torch
 from vpr_baseline.adapters import AdapterConfig, MLPAdapter, load_adapter
 from vpr_baseline.cache import DescriptorSet, SplitCache
 from vpr_baseline.data import ImageRecord
-from vpr_baseline.quantum import ReuploadingQuantumMixer
+from vpr_baseline.quantum import AmplitudeQuantumMixer, ReuploadingQuantumMixer
 from vpr_baseline.retrieval import l2_normalize
 from vpr_baseline.training import TrainConfig, train_adapter
 
 
 class CosPlace32AdapterTests(unittest.TestCase):
+    def test_signed_amplitude_preparation_and_relative_sign_readout(self):
+        circuit = AmplitudeQuantumMixer(depth=2).double()
+        z = torch.zeros(1, 32, dtype=torch.float64)
+        z[0, 1], z[0, 16] = 3, -4
+        initial = circuit.prepare_state(z)
+        torch.testing.assert_close(initial.real, z / 5)
+        self.assertEqual(torch.count_nonzero(initial.imag).item(), 0)
+        self.assertEqual(len(set(circuit.supports)), 16)
+        # With zero rotations, wire 4 is unchanged by the CNOT chain for these states.
+        inputs = torch.zeros(3, 32, dtype=z.dtype)
+        inputs[0, [0, 16]] = 1
+        inputs[1] = -inputs[0]
+        inputs[2] = inputs[0]
+        inputs[2, 16] = -1
+        with torch.no_grad():
+            circuit.angles.zero_()
+            output = circuit(inputs)
+        self.assertEqual(output.shape, (3, 32))
+        torch.testing.assert_close(output[0], output[1], rtol=0, atol=0)
+        torch.testing.assert_close(output[:, 20], z.new_tensor([1, 1, -1]))  # X on wire 4.
+
+    def test_amplitude_gradients_and_global_sign_at_nonzero_angles(self):
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(42)
+            circuit = AmplitudeQuantumMixer(depth=2).double()
+        z = torch.linspace(-0.2, 0.3, 32, dtype=torch.float64).unsqueeze(0)
+        probe = torch.linspace(-1, 1, 32, dtype=z.dtype)
+        score = (circuit(z) * probe).sum()
+        (gradient,) = torch.autograd.grad(score, (circuit.angles,))
+        self.assertTrue((gradient.flatten(1).norm(dim=1) > 0).all())
+        with torch.no_grad():
+            torch.testing.assert_close(circuit(z), circuit(-z), rtol=0, atol=0)
+            angle = circuit.angles[0, 0, 1]
+            start, epsilon = angle.item(), 1e-6
+            angle.fill_(start + epsilon)
+            high = (circuit(z) * probe).sum()
+            angle.fill_(start - epsilon)
+            low = (circuit(z) * probe).sum()
+            angle.fill_(start)
+        torch.testing.assert_close(gradient[0, 0, 1], (high - low) / (2 * epsilon), rtol=1e-6, atol=1e-8)
+
     def test_all_input_components_map_to_the_documented_wires_and_observables(self):
         circuit = ReuploadingQuantumMixer().double()
         self.assertEqual(len(set(circuit.pairs)), 24)
@@ -63,18 +104,19 @@ class CosPlace32AdapterTests(unittest.TestCase):
         inputs = l2_normalize(torch.arange(1., 65.).reshape(2, 32))
         heads = []
         with torch.random.fork_rng(devices=[]):
-            for transform, count in (("mlp", 2112), ("quantum32", 1120)):
+            for transform, count in (("mlp", 2112), ("quantum32", 1120), ("amplitude32", 1076)):
                 torch.manual_seed(42)
                 model = MLPAdapter(AdapterConfig("residual", 32, 32, descriptor_dim=32, transform=transform))
                 projected, readout, correction, _ = model.components(inputs)
                 self.assertEqual(readout.shape, (2, 32))
                 self.assertEqual(sum(p.numel() for p in model.parameters()), count)
                 torch.testing.assert_close(model(inputs), l2_normalize(inputs + 0.1 * correction))
-                if transform == "quantum32":
+                if transform != "mlp":
                     torch.testing.assert_close(projected, inputs, rtol=0, atol=0)
                 heads.append(model.up.state_dict())
-        for key in heads[0]:
-            torch.testing.assert_close(heads[0][key], heads[1][key], rtol=0, atol=0)
+        for head in heads[1:]:
+            for key, value in heads[0].items():
+                torch.testing.assert_close(value, head[key], rtol=0, atol=0)
 
     def test_same_sampled_triplets_and_quantum_parameter_updates_after_checkpointing(self):
         rng = torch.Generator().manual_seed(7)
@@ -90,7 +132,7 @@ class CosPlace32AdapterTests(unittest.TestCase):
         labels = [{row} for row in range(4)]
         digests = []
         with TemporaryDirectory() as directory:
-            for transform in ("mlp", "quantum32"):
+            for transform in ("mlp", "quantum32", "amplitude32"):
                 config = AdapterConfig("residual", 32, 32, descriptor_dim=32, transform=transform)
                 folder = Path(directory) / transform
                 result = train_adapter(config, TrainConfig(epochs=2, seed=42), caches["train"], labels,
@@ -98,8 +140,8 @@ class CosPlace32AdapterTests(unittest.TestCase):
                 loaded, epoch = load_adapter(folder / "best.pt", caches["val"])
                 self.assertEqual(loaded.config, config)
                 digests.append(result["triplet_order_sha256"])
-                if transform == "quantum32":
+                if transform != "mlp":
                     updated = result["history"][epoch - 1]["mixer_diagnostics"]
                     self.assertGreater(updated["mixer_gradient_norm"], 0)
                     self.assertGreater(updated["mixer_parameter_drift"], 0)
-        self.assertEqual(digests[0], digests[1])
+        self.assertEqual(len(set(digests)), 1)

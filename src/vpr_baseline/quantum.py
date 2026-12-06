@@ -6,6 +6,8 @@ from itertools import combinations
 import torch
 from torch import Tensor, nn
 
+from .retrieval import l2_normalize
+
 QUBITS = 4
 STATE_SIZE = 2**QUBITS
 
@@ -116,6 +118,44 @@ class ReuploadingQuantumMixer(_StatevectorCircuit):
 
     def forward(self, features: Tensor) -> Tensor:
         return self._measure(self.statevector(features), self.readout_signs)
+
+
+class AmplitudeQuantumMixer(_StatevectorCircuit):
+    """Signed 32-component amplitude encoding with 16 Z and 16 X observables."""
+
+    # Single wires, all lexicographic pairs, then the five-wire parity per axis.
+    supports = tuple((i,) for i in range(5)) + tuple(combinations(range(5), 2)) + (tuple(range(5)),)
+
+    def __init__(self, depth: int) -> None:
+        if type(depth) is not int or depth < 1:
+            raise ValueError("circuit depth must be a positive integer")
+        super().__init__(5)
+        self.angles = self._rotation_parameters(depth, trainable=True)
+        basis = torch.arange(self.state_size)
+        signs = torch.stack([self.z_signs[:, wires].prod(dim=1) for wires in self.supports], dim=1)
+        x_indices = torch.stack([basis ^ sum(1 << wire for wire in wires) for wires in self.supports])
+        self.register_buffer("readout_signs", signs, persistent=False)
+        self.register_buffer("x_indices", x_indices, persistent=False)
+
+    def prepare_state(self, features: Tensor) -> Tensor:
+        if features.ndim != 2 or features.shape[1] != self.state_size or features.dtype not in (torch.float32, torch.float64):
+            raise ValueError("expected a (batch, 32) float32 or float64 feature matrix")
+        amplitudes = l2_normalize(features)
+        return torch.complex(amplitudes, torch.zeros_like(amplitudes))
+
+    def statevector(self, features: Tensor) -> Tensor:
+        state = self.prepare_state(features)
+        for layer in self.angles:
+            state = self._chain(self._rotate(state, layer))
+        return state
+
+    def forward(self, features: Tensor) -> Tensor:
+        state = self.statevector(features)
+        z_values = self._measure(state, self.readout_signs)
+        partners = state[:, self.x_indices]
+        # A tensor product of X operators XORs its wire mask into the basis index.
+        x_values = (state.real[:, None] * partners.real + state.imag[:, None] * partners.imag).sum(dim=-1)
+        return torch.cat((z_values, x_values.clamp(-1, 1)), dim=1)
 
 
 class ClassicalMixer(nn.Module):

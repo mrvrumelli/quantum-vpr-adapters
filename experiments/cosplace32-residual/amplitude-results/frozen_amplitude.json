@@ -1,0 +1,75 @@
+{
+  "transform": "amplitude32",
+  "qubits": 5,
+  "selected_depth": 2,
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "depth_selection_rule": "highest summed validation hits at 1, then 5, then 10, then shallowest depth",
+  "validation_hits_by_depth": {
+    "2": [
+      36,
+      95,
+      126
+    ],
+    "4": [
+      36,
+      94,
+      126
+    ]
+  },
+  "validation_cache_sha256": "20798adb8adb554e1f6d64045ea5c337e2c1075eb26dd69dcd093ab32ea8ca4a",
+  "archived_selection_sha256": "956cf9f7de1b61f7622345d589ca3fc757ad584559e5095d15639ab26e9dcbe4",
+  "candidates": [
+    {
+      "depth": 2,
+      "seed": 42,
+      "checkpoint": "amplitude-d2-s42/best.pt",
+      "sha256": "8ca2a3983d9032255ee8ee03c486dd37c3c87f4f27c8ed711cb12ab4f6a80213",
+      "selected_epoch": 7,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "depth": 2,
+      "seed": 123,
+      "checkpoint": "amplitude-d2-s123/best.pt",
+      "sha256": "18f18311b6a5cc05bd9bf50cb495cfc828dd60f0bb192940691ab585948c3308",
+      "selected_epoch": 9,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "depth": 2,
+      "seed": 2026,
+      "checkpoint": "amplitude-d2-s2026/best.pt",
+      "sha256": "14b326361e0a2405363418a840ddbabf78ea6f71633a765b8c781c01bc411069",
+      "selected_epoch": 3,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    },
+    {
+      "depth": 4,
+      "seed": 42,
+      "checkpoint": "amplitude-d4-s42/best.pt",
+      "sha256": "c0ba18dbd5cdda7db3c998ae182bea59620127ecfec78e6e8524645011201a24",
+      "selected_epoch": 6,
+      "triplet_order_sha256": "3db4e730db2a250d9e680b59c6499e9a9730a5d5df6d05e42b657281d2a969ef"
+    },
+    {
+      "depth": 4,
+      "seed": 123,
+      "checkpoint": "amplitude-d4-s123/best.pt",
+      "sha256": "ce11dee68777423b2fbbde76ba9ff512cf5efd7faa3d751fbe7fe1b8224d639e",
+      "selected_epoch": 15,
+      "triplet_order_sha256": "c4449632f1aa5f4e26faea442a1e55b3f640cf7c97bbf9a6dd7ef3cddce5fd1e"
+    },
+    {
+      "depth": 4,
+      "seed": 2026,
+      "checkpoint": "amplitude-d4-s2026/best.pt",
+      "sha256": "f84830c518d362b7c403e75915916215a6e9b71d389953711a47d1c7170df0be",
+      "selected_epoch": 8,
+      "triplet_order_sha256": "77af0b26630e74e51b3e876d3e3a3074be42afa6a914182d62ef33c111f1e924"
+    }
+  ]
+}

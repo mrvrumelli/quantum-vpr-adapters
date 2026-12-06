@@ -1,0 +1,3 @@
+split,archived_rows_verified,queries_per_model_seed,gallery
+val,350,50,50
+train,560,80,80

@@ -10,12 +10,12 @@ from torch import Tensor, nn
 
 from .cache import SplitCache
 from .model import CHECKPOINTS, DESCRIPTOR_DIM
-from .quantum import QUBITS, ClassicalMixer, QuantumMixer, ReuploadingQuantumMixer
+from .quantum import QUBITS, AmplitudeQuantumMixer, ClassicalMixer, QuantumMixer, ReuploadingQuantumMixer
 from .retrieval import evaluate_recall, evaluate_retrieval, l2_normalize
 
 ADAPTER_KINDS = ("direct", "residual")
 BOTTLENECK_ACTIVATIONS = ("relu", "leaky_relu")
-ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity", "quantum32")
+ADAPTER_TRANSFORMS = ("mlp", "quantum", "surrogate", "identity", "quantum32", "amplitude32")
 LEAKY_RELU_SLOPE = 0.01
 RESIDUAL_UP_INIT_SCALE = 0.05
 CHECKPOINT_VERSION = 1
@@ -52,20 +52,24 @@ class AdapterConfig:
         if self.descriptor_dim not in CHECKPOINTS:
             raise ValueError(f"unsupported CosPlace descriptor dimension: {self.descriptor_dim}")
         if self.descriptor_dim == 32 and (
-            self.kind != "residual" or self.transform not in ("mlp", "quantum32")
+            self.kind != "residual" or self.transform not in ("mlp", "quantum32", "amplitude32")
             or (self.down_dim, self.hidden_dim) != (32, 32)
         ):
             raise ValueError("CosPlace-32 requires a residual adapter with 32-wide layers")
         if self.transform == "quantum32" and self.descriptor_dim != 32:
             raise ValueError("the 8-qubit circuit requires native CosPlace-32 descriptors")
+        if self.transform == "amplitude32" and self.descriptor_dim != 32:
+            raise ValueError("the 5-qubit amplitude circuit requires native CosPlace-32 descriptors")
         if self.transform in ("quantum", "surrogate", "identity") and self.hidden_dim != QUBITS:
             raise ValueError("mixer controls require a four-dimensional bottleneck")
         if type(self.circuit_depth) is not int or self.circuit_depth < 1:
             raise ValueError("circuit depth must be a positive integer")
         if type(self.entangle) is not bool or type(self.train_quantum) is not bool:
             raise ValueError("entangle and train_quantum must be boolean")
-        if self.transform != "quantum" and (self.circuit_depth != 2 or not self.entangle or not self.train_quantum):
-            raise ValueError("circuit options are configurable only for the four-qubit quantum transform")
+        if self.transform not in ("quantum", "amplitude32") and self.circuit_depth != 2:
+            raise ValueError("circuit depth is configurable only for quantum and amplitude32")
+        if self.transform != "quantum" and (not self.entangle or not self.train_quantum):
+            raise ValueError("entanglement and freezing options require the four-qubit quantum transform")
         classical_residual = self.kind == "residual" and self.transform == "mlp"
         if classical_residual and not self.up_bias:
             raise ValueError("up_bias must be boolean and may only be disabled for the Direct adapter")
@@ -93,6 +97,8 @@ class MLPAdapter(nn.Module):
             self.mixer = QuantumMixer(config.circuit_depth, entangle=config.entangle, trainable=config.train_quantum)
         elif config.transform == "quantum32":
             self.mixer = ReuploadingQuantumMixer()
+        elif config.transform == "amplitude32":
+            self.mixer = AmplitudeQuantumMixer(config.circuit_depth)
         elif config.transform == "surrogate":
             self.mixer = ClassicalMixer()
         elif config.transform == "identity":

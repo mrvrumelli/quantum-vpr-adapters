@@ -174,7 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument("--activation", choices=BOTTLENECK_ACTIVATIONS, default=AdapterConfig.activation,
                        help="bottleneck activation (LeakyReLU slope is 0.01)")
     train.add_argument("--transform", choices=ADAPTER_TRANSFORMS, default=AdapterConfig.transform)
-    train.add_argument("--circuit-depth", type=int, default=AdapterConfig.circuit_depth)
+    train.add_argument("--circuit-depth", type=int, default=AdapterConfig.circuit_depth,
+                       help="number of trainable layers for quantum or amplitude32")
     train.add_argument("--no-entanglement", dest="entangle", action="store_false")
     train.add_argument("--freeze-quantum", dest="train_quantum", action="store_false")
     train.add_argument("--epochs", type=int, default=TrainConfig.epochs)
